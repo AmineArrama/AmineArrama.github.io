@@ -38,7 +38,7 @@ header b{font-size:18px;flex:1}
 #banner{display:none;margin:12px auto 0;background:#2a1f12;border:1px solid #6b4a1d;color:#ffd9a0;border-radius:14px;padding:12px 14px;font-size:14px}
 </style>
 <header><div class="wrap">
-  <b>LED Strip <span class="mut">v2</span></b>
+  <b>LED Strip <span class="mut">v3</span></b>
   <span class="pill" id="pill"><span class="dot"></span><span id="ptxt">Not connected</span></span>
   <button class="pri" id="conn">Connect</button>
 </div></header>
@@ -76,13 +76,16 @@ main section.act{display:grid}
 
 <style>
 .fx{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.fx button{display:grid;gap:8px;padding:12px;text-align:left;border:2px solid transparent;font-size:15px}
+.fx button,.fx label{display:flex;gap:10px;align-items:center;padding:10px 12px;text-align:left;border:2px solid transparent;font-size:15px;background:var(--sf2);border-radius:12px;min-height:52px}
+.fx input{flex:1;width:100%;min-height:36px}
 .fx button.sel{border-color:var(--c)}
-.fx i{display:block;height:10px;border-radius:5px}
+.fx i{font-style:normal;flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--bg);font-size:13px;color:var(--mut)}
+.fx .sel i{background:var(--c);color:#111}
 </style>
 <section id="t-fx">
   <div class="card">
-    <h2>Effects</h2>
+    <div class="row sp"><h2>Effects</h2><button id="fxren">Rename</button></div>
+    <p class="mut">The built-in effects differ between controller versions. Tap one to play it on the strip, then use Rename to label it the way you like.</p>
     <div class="bright"><span class="mut">Speed</span><input type="range" id="speed" min="1" max="100"><span id="sv">50%</span></div>
     <div class="fx" id="fx"></div>
   </div>
@@ -137,6 +140,16 @@ input[type=color]{width:56px;height:44px;border:1px solid var(--line);border-rad
     <label class="tog"><input type="checkbox" id="all"> Show all Bluetooth devices when connecting</label>
   </div>
   <div class="card">
+    <div><h2>Color correction</h2><p class="mut">LED strips show green much brighter than a screen does. Correction makes orange, yellow and warm white look right.</p></div>
+    <div class="row"><span class="mut">Test:</span><button class="ct" data-c="#ff0000">Red</button><button class="ct" data-c="#00ff00">Green</button><button class="ct" data-c="#0000ff">Blue</button><button class="ct" data-c="#ffffff">White</button></div>
+    <p class="mut">If Red doesn’t light red, change Wire order above until it does.</p>
+    <label class="tog"><input type="checkbox" id="gm"> LED color correction</label>
+    <div class="bright"><span class="mut">Red level</span><input type="range" class="gain" data-k="r" min="20" max="100"><span></span></div>
+    <div class="bright"><span class="mut">Green level</span><input type="range" class="gain" data-k="g" min="20" max="100"><span></span></div>
+    <div class="bright"><span class="mut">Blue level</span><input type="range" class="gain" data-k="b" min="20" max="100"><span></span></div>
+    <p class="mut">Tip: pick warm white on the Color page, then lower Blue or Green until it matches what you want.</p>
+  </div>
+  <div class="card">
     <h2>Raw command</h2>
     <p class="mut">Send any 9-byte frame, for testing. Example: 7e 00 05 03 ff 00 00 00 ef</p>
     <div class="row"><input type="text" id="raw" style="flex:1" placeholder="7e .. .. ef" aria-label="Raw hex"><button id="rsend">Send</button></div>
@@ -171,7 +184,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const hx=a=>a.map(b=>b.toString(16).padStart(2,'0')).join(' ');
 const DN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const K='ledctl.v1';
-const DEF={color:'#ff6a3d',bright:80,on:true,speed:50,effect:0,dia:'std',all:false,wire:'123',tab:'color',synced:'',
+const DEF={color:'#ff6a3d',bright:80,on:true,speed:50,effect:0,dia:'std',cal:{gm:true,r:100,g:100,b:100},fxn:{},all:false,wire:'123',tab:'color',synced:'',
   timers:{on:{en:false,t:'07:00',days:[1,1,1,1,1,0,0]},off:{en:false,t:'23:30',days:[1,1,1,1,1,1,1]}},routines:[]};
 let S=JSON.parse(JSON.stringify(DEF));
 try{Object.assign(S,JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){}
@@ -254,13 +267,15 @@ const toHex=(r,g,b)=>'#'+[r,g,b].map(v=>pad(Math.round(v).toString(16))).join(''
 function hsv(h){const [r,g,b]=rgb(h).map(v=>v/255),mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;
   let hu=0;if(d){hu=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4}return[(hu*60+360)%360,mx?d/mx:0]}
 function hsl2hex(h,s,l){s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,9-k(n),1));return toHex(f(0)*255,f(8)*255,f(4)*255)}
+const lin=v=>S.cal.gm?255*Math.pow(v/255,2.2):v;
+const corr=h=>{const [r,g,b]=rgb(h);return[lin(r)*S.cal.r/100,lin(g)*S.cal.g/100,lin(b)*S.cal.b/100].map(v=>Math.round(Math.min(255,v)))};
 const orb=$('#orb'),wheel=$('#wheel'),thumb=$('#thumb');
 function paint(){document.documentElement.style.setProperty('--c',S.color);
   document.documentElement.style.setProperty('--g',(0.25+S.bright/133).toFixed(2));
   orb.classList.toggle('off',!S.on);$('#hex').value=S.color;
   const [h,s]=hsv(S.color),a=(h-90)*Math.PI/180,r=s*50;
   thumb.style.left=(50+r*Math.cos(a))+'%';thumb.style.top=(50+r*Math.sin(a))+'%';thumb.style.background=S.color}
-function setColor(hex,tx=true){S.color=hex.toLowerCase();paint();if(tx){if(!S.on){S.on=true;send('power',F().on())}send('color',F().color(...rgb(S.color)));S.effect=0;markFx()}save()}
+function setColor(hex,tx=true){S.color=hex.toLowerCase();paint();if(tx){if(!S.on){S.on=true;send('power',F().on())}send('color',F().color(...corr(S.color)));S.effect=0;markFx()}save()}
 function drawWheel(){const w=wheel.clientWidth,dpr=devicePixelRatio||1;wheel.width=wheel.height=w*dpr;
   const x=wheel.getContext('2d'),c=w*dpr/2;
   const cg=x.createConicGradient?x.createConicGradient(-Math.PI/2,c,c):null;
@@ -282,20 +297,18 @@ orb.onclick=()=>{S.on=!S.on;send('power',S.on?F().on():F().off());paint();save()
 const br=$('#bright');br.value=S.bright;$('#bv').textContent=S.bright+'%';
 br.oninput=()=>{S.bright=+br.value;$('#bv').textContent=S.bright+'%';send('bright',F().bright(S.bright));paint();save()};
 
-/* ---------- Effects ---------- */
-const R='#f00',G='#0f0',B='#00f',Y='#ff0',C='#0ff',M='#f0f',W='#fff',D='#0d0f14',ALL=[R,G,B,Y,C,M,W];
-const FX=[[0x87,'Jump RGB','j',[R,G,B]],[0x88,'Jump 7 colors','j',ALL],[0x89,'Fade RGB','f',[R,G,B,R]],[0x8a,'Fade 7 colors','f',ALL],
- [0x8b,'Pulse red','f',[D,R,D]],[0x8c,'Pulse green','f',[D,G,D]],[0x8d,'Pulse blue','f',[D,B,D]],[0x8e,'Pulse yellow','f',[D,Y,D]],
- [0x8f,'Pulse cyan','f',[D,C,D]],[0x90,'Pulse magenta','f',[D,M,D]],[0x91,'Pulse white','f',[D,W,D]],[0x92,'Fade red/green','f',[R,G,R]],
- [0x93,'Fade red/blue','f',[R,B,R]],[0x94,'Fade green/blue','f',[G,B,G]],[0x95,'Strobe 7 colors','b',ALL],[0x96,'Strobe red','b',[R,R,R]],
- [0x97,'Strobe green','b',[G,G,G]],[0x98,'Strobe blue','b',[B,B,B]],[0x99,'Strobe yellow','b',[Y,Y,Y]],[0x9a,'Strobe cyan','b',[C,C,C]],
- [0x9b,'Strobe magenta','b',[M,M,M]],[0x9c,'Strobe white','b',[W,W,W]]];
-function grad(t,cs){if(t==='f')return`linear-gradient(90deg,${cs.join(',')})`;const n=cs.length,st=[];
-  cs.forEach((c,i)=>{const a=i*100/n,b=(i+1)*100/n,m=(a+b)/2;if(t==='b')st.push(`${c} ${a}%`,`${c} ${m}%`,`${D} ${m}%`,`${D} ${b}%`);else st.push(`${c} ${a}%`,`${c} ${b}%`)});
-  return`linear-gradient(90deg,${st.join(',')})`}
-$('#fx').innerHTML=FX.map(([c,n,t,cs])=>`<button data-fx="${c}"><i style="background:${grad(t,cs)}"></i>${n}</button>`).join('');
+/* ---------- Effects (codes 0x80..0x9c, names vary by firmware) ---------- */
+const FX=Array.from({length:29},(_,i)=>0x80+i);
+let ren=false;
+const fname=c=>S.fxn[c]||'Effect '+(c-0x7f);
+function renderFx(){$('#fxren').textContent=ren?'Done':'Rename';
+  $('#fx').innerHTML=FX.map(c=>ren?`<label><i>${c-0x7f}</i><input type="text" data-fx="${c}" value="${esc(S.fxn[c]||'')}" placeholder="Effect ${c-0x7f}" aria-label="Name for effect ${c-0x7f}"></label>`
+    :`<button data-fx="${c}"><i>${c-0x7f}</i>${esc(fname(c))}</button>`).join('');markFx()}
 function markFx(){document.querySelectorAll('#fx button').forEach(b=>b.classList.toggle('sel',+b.dataset.fx===S.effect))}
 $('#fx').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.effect=+b.dataset.fx;if(!S.on){S.on=true;send('power',F().on());paint()}send('effect',F().effect(S.effect));markFx();save()};
+$('#fx').oninput=e=>{const c=e.target.dataset.fx;if(!c)return;const v=e.target.value.trim();if(v)S.fxn[c]=v;else delete S.fxn[c];save()};
+$('#fxren').onclick=()=>{ren=!ren;renderFx()};
+renderFx();
 const sp=$('#speed');sp.value=S.speed;$('#sv').textContent=S.speed+'%';
 sp.oninput=()=>{S.speed=+sp.value;$('#sv').textContent=S.speed+'%';send('speed',F().speed(S.speed));save()};
 
@@ -351,6 +364,12 @@ const dia=$('#dia');dia.value=S.dia;dia.onchange=()=>{S.dia=dia.value;save();toa
 const WO=['123','132','213','231','312','321'],WN=c=>[...c].map(d=>'RGB'[d-1]).join('');
 const wire=$('#wire');wire.innerHTML=WO.map(w=>`<option value="${w}">${WN(w)}</option>`).join('');wire.value=S.wire;
 $('#wsend').onclick=()=>{S.wire=wire.value;save();send('wire',F().wire(...[...S.wire].map(Number)));toast('Wire order '+WN(S.wire))};
+const gm=$('#gm');gm.checked=S.cal.gm;
+const resend=()=>{save();if(!S.effect)send('color',F().color(...corr(S.color)))};
+gm.onchange=()=>{S.cal.gm=gm.checked;resend()};
+document.querySelectorAll('.gain').forEach(g=>{const k=g.dataset.k,o=g.nextElementSibling;g.value=S.cal[k];o.textContent=S.cal[k]+'%';
+  g.oninput=()=>{S.cal[k]=+g.value;o.textContent=g.value+'%';resend()}});
+document.querySelectorAll('.ct').forEach(b=>b.onclick=()=>setColor(b.dataset.c));
 const all=$('#all');all.checked=S.all;all.onchange=()=>{S.all=all.checked;save()};
 $('#rsend').onclick=()=>{const b=($('#raw').value.match(/[0-9a-f]{2}/gi)||[]).map(x=>parseInt(x,16));
   if(b.length<3){toast('Enter hex bytes, e.g. 7e 00 04 f0 00 01 ff 00 ef');return}writeRaw(b)};
@@ -361,7 +380,7 @@ function tab(t){S.tab=t;document.querySelectorAll('main section').forEach(s=>s.c
 document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b)tab(b.dataset.t)};
 
 paint();markFx();tab(S.tab||'color');status();
-log('App v2 ready. Tap Connect to pair with the controller.');
+log('App v3 ready. Tap Connect to pair with the controller.');
 }
 </script>
 </body>
