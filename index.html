@@ -38,11 +38,14 @@ header b{font-size:18px;flex:1}
 #banner{display:none;margin:12px auto 0;background:#2a1f12;border:1px solid #6b4a1d;color:#ffd9a0;border-radius:14px;padding:12px 14px;font-size:14px}
 </style>
 <header><div class="wrap">
-  <b>LED Strip</b>
+  <b>LED Strip <span class="mut">v2</span></b>
   <span class="pill" id="pill"><span class="dot"></span><span id="ptxt">Not connected</span></span>
   <button class="pri" id="conn">Connect</button>
 </div></header>
-<div class="wrap"><div id="banner">This browser can’t use Bluetooth. On iPhone, open this page in the free <b>Bluefy</b> browser. On Android or a computer, use Chrome or Edge. Until then the app runs in demo mode and only logs the commands.</div></div>
+<div class="wrap"><div id="banner">This browser can’t use Bluetooth. On iPhone, open this page in the free <b>Bluefy</b> browser. On Android or a computer, use Chrome or Edge. Until then the app runs in demo mode and only logs the commands.</div>
+<div id="err" style="display:none;margin:12px auto 0;background:#2a1418;border:1px solid #7a2a35;color:#ffc9cf;border-radius:14px;padding:12px 14px;font-size:14px"></div></div>
+<script>window.addEventListener('error',function(e){var d=document.getElementById('err');if(d){d.textContent='App error: '+e.message+' (line '+e.lineno+')';d.style.display='block'}});
+window.addEventListener('unhandledrejection',function(e){var d=document.getElementById('err');if(d){d.textContent='App error: '+(e.reason&&e.reason.message||e.reason);d.style.display='block'}});</script>
 
 <style>
 main section{display:none;padding:18px 0;gap:16px}
@@ -198,6 +201,8 @@ const P={
 const F=()=>P[S.dia]||P.std;
 
 /* ---------- Bluetooth ---------- */
+const U=s=>'0000'+s+'-0000-1000-8000-00805f9b34fb';
+const SV=[U('fff0'),U('ffe0')];
 let dev=null,ch=null,manual=false,busy=false;
 const q=new Map();
 const logEl=$('#log');
@@ -214,21 +219,32 @@ function status(t){const on=!!ch;$('#pill').classList.toggle('on',on);
   $('#ptxt').textContent=on?(dev&&dev.name||'Connected'):(t||'Not connected');$('#conn').textContent=on?'Disconnect':'Connect'}
 async function attach(){status('Connecting…');
   const srv=await dev.gatt.connect();ch=null;
-  for(const [s,c] of [[0xfff0,0xfff3],[0xffe0,0xffe1]]){try{ch=await (await srv.getPrimaryService(s)).getCharacteristic(c);break}catch(e){}}
+  for(const [s,c] of [[U('fff0'),U('fff3')],[U('ffe0'),U('ffe1')]]){try{ch=await (await srv.getPrimaryService(s)).getCharacteristic(c);break}catch(e){}}
   if(!ch){try{for(const s of await srv.getPrimaryServices()){for(const c of await s.getCharacteristics()){if(c.properties.write||c.properties.writeWithoutResponse){ch=c;break}}if(ch)break}}catch(e){}}
   if(!ch)throw new Error('No writable characteristic on this device');
   status();await sleep(300);syncClock();toast('Connected to '+(dev.name||'controller'))}
 async function onDisc(){ch=null;status();if(manual){manual=false;return}
   for(let i=1;i<=3;i++){status('Reconnecting…');await sleep(1500*i);try{await attach();return}catch(e){}}
   status();toast('Lost connection to the controller')}
+function msg(t){const e=$('#err');e.textContent=t;e.style.display=t?'block':'none';if(t)log(t)}
+async function pickDevice(all){
+  const opts=all?{acceptAllDevices:true,optionalServices:SV}
+    :{filters:[{namePrefix:'ELK'},{namePrefix:'MELK'},{namePrefix:'LEDBLE'},{namePrefix:'duoCo'}],optionalServices:SV};
+  log('Opening device list ('+(all?'all devices':'LED controllers')+')');
+  return navigator.bluetooth.requestDevice(opts)}
 async function connect(){
+  msg('');log('Connect tapped');
   if(ch){manual=true;dev.gatt.disconnect();return}
-  if(!navigator.bluetooth){toast('Bluetooth isn’t available in this browser');return}
-  const SV=[0xfff0,0xffe0];
-  const opts=S.all?{acceptAllDevices:true,optionalServices:SV}
-    :{filters:[{namePrefix:'ELK'},{namePrefix:'MELK'},{namePrefix:'LEDBLE'},{namePrefix:'duoCo'},{services:[0xfff0]}],optionalServices:SV};
-  try{dev=await navigator.bluetooth.requestDevice(opts);dev.addEventListener('gattserverdisconnected',onDisc);await attach()}
-  catch(e){status();if(e.name!=='NotFoundError')toast(e.message)}}
+  if(!navigator.bluetooth){msg('Bluetooth isn’t available in this browser. On iPhone, open this page in Bluefy.');return}
+  try{if(navigator.bluetooth.getAvailability){const a=await navigator.bluetooth.getAvailability();log('Bluetooth available: '+a);if(a===false){msg('Bluetooth looks off. Turn it on in Control Center and allow Bluefy in iPhone Settings > Bluefy > Bluetooth.');return}}}catch(e){}
+  try{
+    try{dev=await pickDevice(S.all)}
+    catch(e){if(S.all||e.name==='NotFoundError'||e.name==='SecurityError')throw e;log(e.name+': '+e.message+', retrying with all devices');dev=await pickDevice(true)}
+    log('Selected: '+(dev.name||dev.id));
+    dev.addEventListener('gattserverdisconnected',onDisc);await attach()}
+  catch(e){status();
+    if(e.name==='NotFoundError')msg('No device was chosen. Close duoCo StripX completely, power the strip, then tap Connect again. If the controller still isn’t listed, turn on “Show all Bluetooth devices” in Settings.');
+    else msg('Couldn’t connect. '+e.name+': '+e.message)}}
 $('#conn').onclick=connect;
 if(!navigator.bluetooth)$('#banner').style.display='block';
 
@@ -345,7 +361,7 @@ function tab(t){S.tab=t;document.querySelectorAll('main section').forEach(s=>s.c
 document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b)tab(b.dataset.t)};
 
 paint();markFx();tab(S.tab||'color');status();
-log('Ready. Tap Connect to pair with the controller.');
+log('App v2 ready. Tap Connect to pair with the controller.');
 }
 </script>
 </body>
