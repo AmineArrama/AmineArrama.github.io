@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0d0f14">
+<title>LED Strip Controller</title>
+<style>
+:root{color-scheme:dark;--bg:#0d0f14;--sf:#171a22;--sf2:#20242f;--ink:#f2f3f5;--mut:#9aa0ad;--line:#2b303c;--c:#ff6a3d;--g:.8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:var(--sf2);border-radius:12px;min-height:44px;padding:0 16px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--c);outline-offset:2px}
+input[type=time],input[type=text],select{background:var(--sf2);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;font-size:16px}
+input[type=range]{width:100%;accent-color:var(--c);height:32px}
+h2{font-size:20px;margin:0 0 4px;line-height:1.2}
+p{margin:0}
+.mut{color:var(--mut);font-size:14px}
+.card{background:var(--sf);border:1px solid var(--line);border-radius:18px;padding:16px;display:grid;gap:14px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sp{justify-content:space-between}
+.pri{background:var(--c);color:#111;font-weight:600}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:sticky;top:0;z-index:5;background:rgba(13,15,20,.92);backdrop-filter:blur(10px);padding-top:env(safe-area-inset-top);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:12px;min-height:64px}
+header b{font-size:18px;flex:1}
+.pill{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut)}
+.dot{width:10px;height:10px;border-radius:50%;background:#555}
+.pill.on .dot{background:#3ddc84;box-shadow:0 0 8px #3ddc84}
+#banner{display:none;margin:12px auto 0;background:#2a1f12;border:1px solid #6b4a1d;color:#ffd9a0;border-radius:14px;padding:12px 14px;font-size:14px}
+</style>
+<header><div class="wrap">
+  <b>LED Strip</b>
+  <span class="pill" id="pill"><span class="dot"></span><span id="ptxt">Not connected</span></span>
+  <button class="pri" id="conn">Connect</button>
+</div></header>
+<div class="wrap"><div id="banner">This browser can’t use Bluetooth. On iPhone, open this page in the free <b>Bluefy</b> browser. On Android or a computer, use Chrome or Edge. Until then the app runs in demo mode and only logs the commands.</div></div>
+
+<style>
+main section{display:none;padding:18px 0;gap:16px}
+main section.act{display:grid}
+.hero{display:grid;place-items:center;gap:18px;padding:12px 0 4px}
+#orb{width:min(62vw,230px);aspect-ratio:1;border-radius:50%;padding:0;display:grid;place-items:center;font-weight:700;letter-spacing:.02em;color:#111;background:radial-gradient(circle at 50% 38%,#fff 0%,var(--c) 38%,color-mix(in srgb,var(--c) 55%,#000) 100%);box-shadow:0 0 calc(110px*var(--g)) calc(18px*var(--g)) color-mix(in srgb,var(--c) 70%,transparent);transition:box-shadow .25s,filter .25s}
+#orb svg{width:44px;height:44px}
+#orb.off{background:radial-gradient(circle at 50% 38%,#3a3f4b,#1d2029);box-shadow:none;color:var(--mut)}
+.bright{width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) 3.2em;gap:12px;align-items:center}
+.wheelbox{position:relative;width:min(100%,300px);aspect-ratio:1;margin:0 auto;touch-action:none}
+#wheel{width:100%;height:100%;border-radius:50%;display:block}
+#thumb{position:absolute;width:28px;height:28px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 6px #000a;transform:translate(-50%,-50%);pointer-events:none}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:10px}
+.sw button{aspect-ratio:1;border-radius:50%;padding:0;border:2px solid var(--line)}
+</style>
+<main class="wrap">
+<section id="t-color" class="act">
+  <div class="hero">
+    <button id="orb" aria-label="Power"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
+    <div class="bright"><span class="mut">Brightness</span><input type="range" id="bright" min="1" max="100"><span id="bv">80%</span></div>
+  </div>
+  <div class="card">
+    <div class="row sp"><h2>Color</h2><input type="text" id="hex" maxlength="7" size="8" aria-label="Hex color"></div>
+    <div class="wheelbox"><canvas id="wheel"></canvas><div id="thumb"></div></div>
+    <div class="sw" id="sw"></div>
+  </div>
+</section>
+
+<style>
+.fx{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.fx button{display:grid;gap:8px;padding:12px;text-align:left;border:2px solid transparent;font-size:15px}
+.fx button.sel{border-color:var(--c)}
+.fx i{display:block;height:10px;border-radius:5px}
+</style>
+<section id="t-fx">
+  <div class="card">
+    <h2>Effects</h2>
+    <div class="bright"><span class="mut">Speed</span><input type="range" id="speed" min="1" max="100"><span id="sv">50%</span></div>
+    <div class="fx" id="fx"></div>
+  </div>
+</section>
+
+<style>
+.days{display:flex;gap:6px;flex-wrap:wrap}
+.days button{flex:1 1 0;min-width:36px;padding:0;border-radius:22px;font-size:14px;border:1px solid var(--line)}
+.days button[aria-pressed=true]{background:var(--c);color:#111;border-color:var(--c);font-weight:600}
+.tog{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.tog input{width:22px;height:22px;accent-color:var(--c)}
+.timer{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:12px}
+.rl{display:grid;gap:10px}
+.rt{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;align-items:center;background:var(--sf2);border-radius:14px;padding:10px 12px}
+.rt b{font-size:20px;font-variant-numeric:tabular-nums}
+.rt .s{width:14px;height:14px;border-radius:50%;display:inline-block;vertical-align:-2px;margin-right:6px;border:1px solid #fff5}
+.rt button{min-width:44px;padding:0;background:transparent;color:var(--mut)}
+.form{display:grid;gap:12px;border-top:1px solid var(--line);padding-top:14px}
+input[type=color]{width:56px;height:44px;border:1px solid var(--line);border-radius:10px;background:var(--sf2);padding:4px}
+</style>
+<section id="t-sch">
+  <div class="card">
+    <div><h2>Controller timers</h2><p class="mut">Stored in the controller itself, so they run even when your phone is away. The controller holds one on time and one off time.</p></div>
+    <div class="row sp"><span class="mut" id="synced">Clock not synced yet</span><button id="sync">Sync clock</button></div>
+    <div id="timers"></div>
+  </div>
+  <div class="card">
+    <div><h2>Routines</h2><p class="mut">Color scenes at set times. These run only while this page is open and connected, so leave the phone on a charger with the screen awake.</p></div>
+    <label class="tog"><input type="checkbox" id="wake"> Keep screen awake</label>
+    <div class="rl" id="rl"></div>
+    <div class="form">
+      <div class="row"><input type="time" id="rtime" value="19:00" aria-label="Routine time">
+        <select id="ract" aria-label="Action"><option value="scene">Set color</option><option value="on">Turn on</option><option value="off">Turn off</option></select>
+        <input type="color" id="rcol" value="#ffb070" aria-label="Routine color"></div>
+      <div class="bright" id="rbrow"><span class="mut">Brightness</span><input type="range" id="rbr" min="1" max="100" value="60"><span id="rbv">60%</span></div>
+      <div class="days" id="rdays"></div>
+      <button class="pri" id="radd">Add routine</button>
+    </div>
+  </div>
+</section>
+
+<style>
+#log{margin:0;padding:10px 12px;list-style:none;background:#0a0c10;border-radius:12px;font:12.5px/1.6 ui-monospace,Menlo,Consolas,monospace;color:#b9c0cc;max-height:240px;overflow:auto}
+</style>
+<section id="t-set">
+  <div class="card">
+    <h2>Controller</h2>
+    <label class="row sp"><span>Protocol variant<br><span class="mut">Try the other one if colors work but timers fire on the wrong day</span></span>
+      <select id="dia"><option value="std">Standard</option><option value="cls">Classic</option></select></label>
+    <div class="row sp"><span>Wire order<br><span class="mut">Fix it if red shows as green or blue</span></span>
+      <span class="row"><select id="wire"></select><button id="wsend">Apply</button></span></div>
+    <label class="tog"><input type="checkbox" id="all"> Show all Bluetooth devices when connecting</label>
+  </div>
+  <div class="card">
+    <h2>Raw command</h2>
+    <p class="mut">Send any 9-byte frame, for testing. Example: 7e 00 05 03 ff 00 00 00 ef</p>
+    <div class="row"><input type="text" id="raw" style="flex:1" placeholder="7e .. .. ef" aria-label="Raw hex"><button id="rsend">Send</button></div>
+    <ul id="log"></ul>
+  </div>
+</section>
+</main>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:rgba(18,20,27,.96);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+nav button{background:none;border-radius:0;min-height:60px;color:var(--mut);font-size:13px;display:grid;place-items:center;gap:2px;padding:6px 0}
+nav button svg{width:22px;height:22px}
+nav button.act{color:var(--c)}
+#toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#f2f3f5;color:#111;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
+#toast.show{opacity:1}
+</style>
+<nav><div class="wrap">
+  <button data-t="color" class="act"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>Color</button>
+  <button data-t="fx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12c3-6 6 6 9 0s6 6 9 0"/></svg>Effects</button>
+  <button data-t="sch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg>Schedule</button>
+  <button data-t="set"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Settings</button>
+</div></nav>
+<div id="toast"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hx=a=>a.map(b=>b.toString(16).padStart(2,'0')).join(' ');
+const DN=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const K='ledctl.v1';
+const DEF={color:'#ff6a3d',bright:80,on:true,speed:50,effect:0,dia:'std',all:false,wire:'123',tab:'color',synced:'',
+  timers:{on:{en:false,t:'07:00',days:[1,1,1,1,1,0,0]},off:{en:false,t:'23:30',days:[1,1,1,1,1,1,1]}},routines:[]};
+let S=JSON.parse(JSON.stringify(DEF));
+try{Object.assign(S,JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+
+/* ---------- Protocol (ELK-BLEDOM family, write to FFF3) ---------- */
+const P={
+  std:{ // newer firmware; weekday Sun=0, timer mask Sun=bit0
+    on:()=>[0x7e,4,4,1,0,1,0xff,0,0xef], off:()=>[0x7e,4,4,0,0,0,0xff,0,0xef],
+    color:(r,g,b)=>[0x7e,7,5,3,r,g,b,0x10,0xef],
+    bright:v=>[0x7e,4,1,v,0xff,0xff,0xff,0,0xef], speed:v=>[0x7e,4,2,v,0xff,0xff,0xff,0,0xef],
+    effect:c=>[0x7e,5,3,c,3,0xff,0xff,0,0xef],
+    time:d=>[0x7e,7,0x83,d.getHours(),d.getMinutes(),d.getSeconds(),d.getDay(),0xff,0xef],
+    mask:days=>days.reduce((m,v,i)=>v?m|(1<<((i+1)%7)):m,0),
+    timer:(on,h,m,mk,en)=>[0x7e,8,0x82,h,m,0,on?0:1,(en?0x80:0)|mk,0xef],
+    wire:(a,b,c)=>[0x7e,6,0x81,a,b,c,0xff,0,0xef]},
+  cls:{ // older firmware; weekday Mon=1..Sun=7, timer mask Mon=bit0
+    on:()=>[0x7e,0,4,0xf0,0,1,0xff,0,0xef], off:()=>[0x7e,0,4,0,0,0,0xff,0,0xef],
+    color:(r,g,b)=>[0x7e,0,5,3,r,g,b,0,0xef],
+    bright:v=>[0x7e,0,1,v,0,0,0,0,0xef], speed:v=>[0x7e,0,2,v,0,0,0,0,0xef],
+    effect:c=>[0x7e,0,3,c,3,0,0,0,0xef],
+    time:d=>[0x7e,0,0x83,d.getHours(),d.getMinutes(),d.getSeconds(),d.getDay()||7,0,0xef],
+    mask:days=>days.reduce((m,v,i)=>v?m|(1<<i):m,0),
+    timer:(on,h,m,mk,en)=>[0x7e,0,0x82,h,m,0,on?0:1,(en?0x80:0)|mk,0xef],
+    wire:(a,b,c)=>[0x7e,0,0x81,a,b,c,0,0,0xef]}
+};
+const F=()=>P[S.dia]||P.std;
+
+/* ---------- Bluetooth ---------- */
+let dev=null,ch=null,manual=false,busy=false;
+const q=new Map();
+const logEl=$('#log');
+function log(t){const li=document.createElement('li');li.textContent=new Date().toLocaleTimeString()+'  '+t;logEl.prepend(li);while(logEl.children.length>40)logEl.lastChild.remove()}
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('show'),2600)}
+function send(key,b){q.delete(key);q.set(key,b);pump()}
+async function pump(){if(busy)return;busy=true;
+  while(q.size){const [k,b]=q.entries().next().value;q.delete(k);await writeRaw(b);await sleep(60)}busy=false}
+async function writeRaw(b){log(hx(b)+(ch?'':'  (demo)'));if(!ch)return;
+  const u=new Uint8Array(b);
+  try{if(ch.properties.writeWithoutResponse&&ch.writeValueWithoutResponse)await ch.writeValueWithoutResponse(u);else await ch.writeValue(u)}
+  catch(e){log('write failed: '+e.message)}}
+function status(t){const on=!!ch;$('#pill').classList.toggle('on',on);
+  $('#ptxt').textContent=on?(dev&&dev.name||'Connected'):(t||'Not connected');$('#conn').textContent=on?'Disconnect':'Connect'}
+async function attach(){status('Connecting…');
+  const srv=await dev.gatt.connect();ch=null;
+  for(const [s,c] of [[0xfff0,0xfff3],[0xffe0,0xffe1]]){try{ch=await (await srv.getPrimaryService(s)).getCharacteristic(c);break}catch(e){}}
+  if(!ch){try{for(const s of await srv.getPrimaryServices()){for(const c of await s.getCharacteristics()){if(c.properties.write||c.properties.writeWithoutResponse){ch=c;break}}if(ch)break}}catch(e){}}
+  if(!ch)throw new Error('No writable characteristic on this device');
+  status();await sleep(300);syncClock();toast('Connected to '+(dev.name||'controller'))}
+async function onDisc(){ch=null;status();if(manual){manual=false;return}
+  for(let i=1;i<=3;i++){status('Reconnecting…');await sleep(1500*i);try{await attach();return}catch(e){}}
+  status();toast('Lost connection to the controller')}
+async function connect(){
+  if(ch){manual=true;dev.gatt.disconnect();return}
+  if(!navigator.bluetooth){toast('Bluetooth isn’t available in this browser');return}
+  const SV=[0xfff0,0xffe0];
+  const opts=S.all?{acceptAllDevices:true,optionalServices:SV}
+    :{filters:[{namePrefix:'ELK'},{namePrefix:'MELK'},{namePrefix:'LEDBLE'},{namePrefix:'duoCo'},{services:[0xfff0]}],optionalServices:SV};
+  try{dev=await navigator.bluetooth.requestDevice(opts);dev.addEventListener('gattserverdisconnected',onDisc);await attach()}
+  catch(e){status();if(e.name!=='NotFoundError')toast(e.message)}}
+$('#conn').onclick=connect;
+if(!navigator.bluetooth)$('#banner').style.display='block';
+
+/* ---------- Color + power ---------- */
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const toHex=(r,g,b)=>'#'+[r,g,b].map(v=>pad(Math.round(v).toString(16))).join('');
+function hsv(h){const [r,g,b]=rgb(h).map(v=>v/255),mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;
+  let hu=0;if(d){hu=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4}return[(hu*60+360)%360,mx?d/mx:0]}
+function hsl2hex(h,s,l){s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,9-k(n),1));return toHex(f(0)*255,f(8)*255,f(4)*255)}
+const orb=$('#orb'),wheel=$('#wheel'),thumb=$('#thumb');
+function paint(){document.documentElement.style.setProperty('--c',S.color);
+  document.documentElement.style.setProperty('--g',(0.25+S.bright/133).toFixed(2));
+  orb.classList.toggle('off',!S.on);$('#hex').value=S.color;
+  const [h,s]=hsv(S.color),a=(h-90)*Math.PI/180,r=s*50;
+  thumb.style.left=(50+r*Math.cos(a))+'%';thumb.style.top=(50+r*Math.sin(a))+'%';thumb.style.background=S.color}
+function setColor(hex,tx=true){S.color=hex.toLowerCase();paint();if(tx){if(!S.on){S.on=true;send('power',F().on())}send('color',F().color(...rgb(S.color)));S.effect=0;markFx()}save()}
+function drawWheel(){const w=wheel.clientWidth,dpr=devicePixelRatio||1;wheel.width=wheel.height=w*dpr;
+  const x=wheel.getContext('2d'),c=w*dpr/2;
+  const cg=x.createConicGradient?x.createConicGradient(-Math.PI/2,c,c):null;
+  if(cg){for(let i=0;i<=12;i++)cg.addColorStop(i/12,`hsl(${i*30},100%,50%)`);x.fillStyle=cg}else x.fillStyle='#f0f';
+  x.beginPath();x.arc(c,c,c,0,7);x.fill();
+  const rg=x.createRadialGradient(c,c,0,c,c,c);rg.addColorStop(0,'#fff');rg.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=rg;x.fill()}
+const ro=new ResizeObserver(drawWheel);ro.observe(wheel);
+function pick(e){const b=wheel.getBoundingClientRect(),dx=e.clientX-b.left-b.width/2,dy=e.clientY-b.top-b.height/2;
+  const s=Math.min(1,Math.hypot(dx,dy)/(b.width/2)),h=((Math.atan2(dy,dx)*180/Math.PI)+90+360)%360;setColor(hsl2hex(h,100,100-50*s))}
+let drag=false;
+wheel.addEventListener('pointerdown',e=>{drag=true;wheel.setPointerCapture(e.pointerId);pick(e)});
+wheel.addEventListener('pointermove',e=>{if(drag)pick(e)});
+wheel.addEventListener('pointerup',()=>drag=false);
+$('#hex').addEventListener('change',e=>{let v=e.target.value.trim();if(!v.startsWith('#'))v='#'+v;if(/^#[0-9a-f]{6}$/i.test(v))setColor(v);else{e.target.value=S.color;toast('Use a color like #ff8800')}});
+const SW=['#ff0000','#ff5a00','#ffb300','#ffe600','#00ff5a','#00e5ff','#0050ff','#7a00ff','#ff00b0','#ffffff','#ffd2a0'];
+$('#sw').innerHTML=SW.map(c=>`<button style="background:${c}" data-c="${c}" aria-label="${c}"></button>`).join('');
+$('#sw').onclick=e=>{const c=e.target.dataset.c;if(c)setColor(c)};
+orb.onclick=()=>{S.on=!S.on;send('power',S.on?F().on():F().off());paint();save()};
+const br=$('#bright');br.value=S.bright;$('#bv').textContent=S.bright+'%';
+br.oninput=()=>{S.bright=+br.value;$('#bv').textContent=S.bright+'%';send('bright',F().bright(S.bright));paint();save()};
+
+/* ---------- Effects ---------- */
+const R='#f00',G='#0f0',B='#00f',Y='#ff0',C='#0ff',M='#f0f',W='#fff',D='#0d0f14',ALL=[R,G,B,Y,C,M,W];
+const FX=[[0x87,'Jump RGB','j',[R,G,B]],[0x88,'Jump 7 colors','j',ALL],[0x89,'Fade RGB','f',[R,G,B,R]],[0x8a,'Fade 7 colors','f',ALL],
+ [0x8b,'Pulse red','f',[D,R,D]],[0x8c,'Pulse green','f',[D,G,D]],[0x8d,'Pulse blue','f',[D,B,D]],[0x8e,'Pulse yellow','f',[D,Y,D]],
+ [0x8f,'Pulse cyan','f',[D,C,D]],[0x90,'Pulse magenta','f',[D,M,D]],[0x91,'Pulse white','f',[D,W,D]],[0x92,'Fade red/green','f',[R,G,R]],
+ [0x93,'Fade red/blue','f',[R,B,R]],[0x94,'Fade green/blue','f',[G,B,G]],[0x95,'Strobe 7 colors','b',ALL],[0x96,'Strobe red','b',[R,R,R]],
+ [0x97,'Strobe green','b',[G,G,G]],[0x98,'Strobe blue','b',[B,B,B]],[0x99,'Strobe yellow','b',[Y,Y,Y]],[0x9a,'Strobe cyan','b',[C,C,C]],
+ [0x9b,'Strobe magenta','b',[M,M,M]],[0x9c,'Strobe white','b',[W,W,W]]];
+function grad(t,cs){if(t==='f')return`linear-gradient(90deg,${cs.join(',')})`;const n=cs.length,st=[];
+  cs.forEach((c,i)=>{const a=i*100/n,b=(i+1)*100/n,m=(a+b)/2;if(t==='b')st.push(`${c} ${a}%`,`${c} ${m}%`,`${D} ${m}%`,`${D} ${b}%`);else st.push(`${c} ${a}%`,`${c} ${b}%`)});
+  return`linear-gradient(90deg,${st.join(',')})`}
+$('#fx').innerHTML=FX.map(([c,n,t,cs])=>`<button data-fx="${c}"><i style="background:${grad(t,cs)}"></i>${n}</button>`).join('');
+function markFx(){document.querySelectorAll('#fx button').forEach(b=>b.classList.toggle('sel',+b.dataset.fx===S.effect))}
+$('#fx').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.effect=+b.dataset.fx;if(!S.on){S.on=true;send('power',F().on());paint()}send('effect',F().effect(S.effect));markFx();save()};
+const sp=$('#speed');sp.value=S.speed;$('#sv').textContent=S.speed+'%';
+sp.oninput=()=>{S.speed=+sp.value;$('#sv').textContent=S.speed+'%';send('speed',F().speed(S.speed));save()};
+
+/* ---------- Day chips ---------- */
+function chips(el,days,onch){el.innerHTML=DN.map((d,i)=>`<button aria-pressed="${!!days[i]}" data-i="${i}" aria-label="${d}">${d.slice(0,2)}</button>`).join('');
+  el.onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i;days[i]=days[i]?0:1;b.setAttribute('aria-pressed',!!days[i]);onch&&onch()}}
+const summary=d=>{const s=d.join('');return s==='1111111'?'Every day':s==='1111100'?'Weekdays':s==='0000011'?'Weekends':s==='0000000'?'No days':DN.filter((_,i)=>d[i]).join(', ')};
+
+/* ---------- Controller timers ---------- */
+function syncClock(){const d=new Date();send('time',F().time(d));S.synced=d.toLocaleString();$('#synced').textContent='Clock synced '+S.synced;save()}
+$('#sync').onclick=()=>{syncClock();toast(ch?'Controller clock set to phone time':'Demo: command logged')};
+if(S.synced)$('#synced').textContent='Clock synced '+S.synced;
+function renderTimers(){$('#timers').innerHTML=['on','off'].map(k=>{const t=S.timers[k];return`<div class="timer" data-k="${k}">
+  <div class="row sp"><label class="tog"><input type="checkbox" class="en" ${t.en?'checked':''}> <b>Turn ${k} at</b></label><input type="time" class="tm" value="${esc(t.t)}" aria-label="Turn ${k} time"></div>
+  <div class="days"></div><button class="pri snd">Save ${k} timer to controller</button></div>`}).join('');
+  document.querySelectorAll('.timer').forEach(el=>{const k=el.dataset.k,t=S.timers[k];
+    chips(el.querySelector('.days'),t.days,save);
+    el.querySelector('.en').onchange=e=>{t.en=e.target.checked;save()};
+    el.querySelector('.tm').onchange=e=>{t.t=e.target.value||t.t;save()};
+    el.querySelector('.snd').onclick=()=>{const [h,m]=t.t.split(':').map(Number);syncClock();
+      send('timer-'+k,F().timer(k==='on',h,m,F().mask(t.days),t.en));
+      toast(t.en?`Turn ${k} at ${t.t}, ${summary(t.days).toLowerCase()}`:`Turn ${k} timer disabled`)}})}
+renderTimers();
+
+/* ---------- Routines (run while page open) ---------- */
+const nd=[1,1,1,1,1,1,1];chips($('#rdays'),nd);
+const rbr=$('#rbr');rbr.oninput=()=>$('#rbv').textContent=rbr.value+'%';
+$('#ract').onchange=e=>{const s=e.target.value==='scene';$('#rcol').style.display=$('#rbrow').style.display=s?'':'none'};
+$('#radd').onclick=()=>{S.routines.push({id:Date.now(),t:$('#rtime').value||'19:00',a:$('#ract').value,c:$('#rcol').value,b:+rbr.value,days:nd.slice(),en:true,last:''});
+  S.routines.sort((a,b)=>a.t.localeCompare(b.t));save();renderR();toast('Routine added')};
+const desc=r=>r.a==='on'?'Turn on':r.a==='off'?'Turn off':`<span class="s" style="background:${esc(r.c)}"></span>${esc(r.c)} at ${r.b}%`;
+function renderR(){$('#rl').innerHTML=S.routines.length?S.routines.map(r=>`<div class="rt" data-id="${r.id}">
+  <b>${esc(r.t)}</b><div><div>${desc(r)}</div><div class="mut">${summary(r.days)}</div></div>
+  <label class="tog"><input type="checkbox" class="ren" ${r.en?'checked':''} aria-label="Enabled"></label>
+  <button class="del" aria-label="Delete">✕</button></div>`).join(''):'<p class="mut">No routines yet.</p>'}
+$('#rl').onclick=e=>{const row=e.target.closest('.rt');if(!row)return;const r=S.routines.find(x=>x.id==row.dataset.id);
+  if(e.target.closest('.del')){S.routines=S.routines.filter(x=>x!==r);save();renderR()}};
+$('#rl').onchange=e=>{const row=e.target.closest('.rt');const r=S.routines.find(x=>x.id==row.dataset.id);if(r){r.en=e.target.checked;save()}};
+renderR();
+function run(r){if(r.a==='off'){S.on=false;send('power',F().off())}
+  else{S.on=true;send('power',F().on());if(r.a==='scene'){S.bright=r.b;br.value=r.b;$('#bv').textContent=r.b+'%';setColor(r.c);send('bright',F().bright(r.b))}}
+  paint();save();toast('Routine ran: '+r.t)}
+function tick(){const d=new Date(),hm=pad(d.getHours())+':'+pad(d.getMinutes()),i=(d.getDay()+6)%7,key=d.toDateString()+' '+hm;
+  S.routines.forEach(r=>{if(r.en&&r.t===hm&&r.days[i]&&r.last!==key){r.last=key;run(r)}})}
+setInterval(tick,5000);
+let wl=null;
+async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch(e){$('#wake').checked=false;toast('This browser can’t keep the screen awake')}}
+$('#wake').onchange=e=>{if(e.target.checked)lock();else if(wl){wl.release();wl=null}};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('#wake').checked)lock()});
+
+/* ---------- Settings ---------- */
+const dia=$('#dia');dia.value=S.dia;dia.onchange=()=>{S.dia=dia.value;save();toast('Protocol: '+dia.selectedOptions[0].text)};
+const WO=['123','132','213','231','312','321'],WN=c=>[...c].map(d=>'RGB'[d-1]).join('');
+const wire=$('#wire');wire.innerHTML=WO.map(w=>`<option value="${w}">${WN(w)}</option>`).join('');wire.value=S.wire;
+$('#wsend').onclick=()=>{S.wire=wire.value;save();send('wire',F().wire(...[...S.wire].map(Number)));toast('Wire order '+WN(S.wire))};
+const all=$('#all');all.checked=S.all;all.onchange=()=>{S.all=all.checked;save()};
+$('#rsend').onclick=()=>{const b=($('#raw').value.match(/[0-9a-f]{2}/gi)||[]).map(x=>parseInt(x,16));
+  if(b.length<3){toast('Enter hex bytes, e.g. 7e 00 04 f0 00 01 ff 00 ef');return}writeRaw(b)};
+
+/* ---------- Tabs ---------- */
+function tab(t){S.tab=t;document.querySelectorAll('main section').forEach(s=>s.classList.toggle('act',s.id==='t-'+t));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('act',b.dataset.t===t));if(t==='color')drawWheel();save()}
+document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b)tab(b.dataset.t)};
+
+paint();markFx();tab(S.tab||'color');status();
+log('Ready. Tap Connect to pair with the controller.');
+}
+</script>
+</body>
+</html>
